@@ -63,6 +63,25 @@ function applySceneTransform(v: View) {
   ctx.setTransform(v.scale * v.dpr, 0, 0, v.scale * v.dpr, v.tx * v.dpr, v.ty * v.dpr)
 }
 
+function inBottomLeftQuarter(p: Vec2): boolean {
+  return p.x >= 0 && p.x <= 0.5 && p.y >= 0.5 && p.y <= 1
+}
+
+function appendConnector(end: Vec2) {
+  if (inBottomLeftQuarter(end) && end.x < 0.5) {
+    const dx = end.x - LINE_START.x
+    const dy = end.y - LINE_START.y
+    const d2 = dx * dx + dy * dy
+    const r = d2 / (2 * (0.5 - end.x))
+    const cx = 0.5 - r
+    const angle = Math.atan2(end.y, end.x - cx)
+    ctx.arc(cx, 0, Math.abs(r), 0, angle)
+  } else {
+    ctx.moveTo(LINE_START.x, LINE_START.y)
+    ctx.lineTo(end.x, end.y)
+  }
+}
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = '#ffffff'
@@ -83,26 +102,18 @@ function draw() {
   ctx.lineTo(1, 0.5)
   ctx.stroke()
 
-  const inBottomLeftQuarter =
-    mouse.x >= 0 && mouse.x <= 0.5 && mouse.y >= 0.5 && mouse.y <= 1
-
-  ctx.lineWidth = 3 * pixel
   ctx.lineCap = 'round'
+
+  ctx.strokeStyle = '#555555'
+  ctx.lineWidth = 0.15
   ctx.beginPath()
-  if (inBottomLeftQuarter && mouse.x < 0.5) {
-    const dx = mouse.x - LINE_START.x
-    const dy = mouse.y - LINE_START.y
-    const d2 = dx * dx + dy * dy
-    const r = d2 / (2 * (0.5 - mouse.x))
-    const cx = 0.5 - r
-    const angle = Math.atan2(mouse.y, mouse.x - cx)
-    ctx.strokeStyle = '#000000'
-    ctx.arc(cx, 0, Math.abs(r), 0, angle)
-  } else {
-    ctx.strokeStyle = inBottomLeftQuarter ? '#000000' : '#ff0000'
-    ctx.moveTo(LINE_START.x, LINE_START.y)
-    ctx.lineTo(mouse.x, mouse.y)
-  }
+  appendConnector(mouse)
+  ctx.stroke()
+
+  ctx.strokeStyle = inBottomLeftQuarter(mouse) ? '#000000' : '#ff0000'
+  ctx.lineWidth = 3 * pixel
+  ctx.beginPath()
+  appendConnector(mouse)
   ctx.stroke()
 
   const radius = 4 * pixel
