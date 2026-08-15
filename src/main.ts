@@ -17,7 +17,14 @@ type View = {
 }
 
 const LINE_START: Vec2 = { x: 0.5, y: 0 }
+const PREFIX_START: Vec2 = { x: 0, y: -0.5 }
 const mouse: Vec2 = { ...LINE_START }
+
+const TOP_MARGIN = 0.5
+const SCENE_LEFT = 0
+const SCENE_TOP = -TOP_MARGIN
+const SCENE_WIDTH = 1
+const SCENE_HEIGHT = 1 + TOP_MARGIN
 
 let view: View = {
   scale: 1,
@@ -27,11 +34,13 @@ let view: View = {
 }
 
 function computeView(cssWidth: number, cssHeight: number, dpr: number): View {
-  const scale = 0.8 * Math.min(cssWidth, cssHeight)
+  const scale = 0.8 * Math.min(cssWidth / SCENE_WIDTH, cssHeight / SCENE_HEIGHT)
+  const centerX = SCENE_LEFT + SCENE_WIDTH / 2
+  const centerY = SCENE_TOP + SCENE_HEIGHT / 2
   return {
     scale,
-    tx: cssWidth / 2 - 0.5 * scale,
-    ty: cssHeight / 2 - 0.5 * scale,
+    tx: cssWidth / 2 - centerX * scale,
+    ty: cssHeight / 2 - centerY * scale,
     dpr,
   }
 }
@@ -68,6 +77,7 @@ function inBottomLeftQuarter(p: Vec2): boolean {
 }
 
 function appendConnector(end: Vec2) {
+  ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
   if (inBottomLeftQuarter(end) && end.x < 0.5) {
     const dx = end.x - LINE_START.x
     const dy = end.y - LINE_START.y
@@ -77,7 +87,6 @@ function appendConnector(end: Vec2) {
     const angle = Math.atan2(end.y, end.x - cx)
     ctx.arc(cx, 0, Math.abs(r), 0, angle)
   } else {
-    ctx.moveTo(LINE_START.x, LINE_START.y)
     ctx.lineTo(end.x, end.y)
   }
 }
@@ -119,7 +128,7 @@ function draw() {
   const radius = 4 * pixel
   ctx.fillStyle = '#ff0000'
   ctx.beginPath()
-  ctx.arc(LINE_START.x, LINE_START.y, radius, 0, Math.PI * 2)
+  ctx.arc(PREFIX_START.x, PREFIX_START.y, radius, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
   ctx.arc(mouse.x, mouse.y, radius, 0, Math.PI * 2)
