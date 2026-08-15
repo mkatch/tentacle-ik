@@ -16,7 +16,7 @@ type View = {
   dpr: number
 }
 
-const LINE_START: Vec2 = { x: 0.5, y: 1 }
+const LINE_START: Vec2 = { x: 0.5, y: 0 }
 const mouse: Vec2 = { ...LINE_START }
 
 let view: View = {
@@ -74,12 +74,35 @@ function draw() {
   ctx.fillRect(0, 0, 1, 1)
 
   const pixel = 1 / view.scale
-  ctx.strokeStyle = '#000000'
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)'
+  ctx.lineWidth = 1 * pixel
+  ctx.beginPath()
+  ctx.moveTo(0.5, 0)
+  ctx.lineTo(0.5, 1)
+  ctx.moveTo(0, 0.5)
+  ctx.lineTo(1, 0.5)
+  ctx.stroke()
+
+  const inBottomLeftQuarter =
+    mouse.x >= 0 && mouse.x <= 0.5 && mouse.y >= 0.5 && mouse.y <= 1
+
   ctx.lineWidth = 3 * pixel
   ctx.lineCap = 'round'
   ctx.beginPath()
-  ctx.moveTo(LINE_START.x, LINE_START.y)
-  ctx.lineTo(mouse.x, mouse.y)
+  if (inBottomLeftQuarter && mouse.x < 0.5) {
+    const dx = mouse.x - LINE_START.x
+    const dy = mouse.y - LINE_START.y
+    const d2 = dx * dx + dy * dy
+    const r = d2 / (2 * (0.5 - mouse.x))
+    const cx = 0.5 - r
+    const angle = Math.atan2(mouse.y, mouse.x - cx)
+    ctx.strokeStyle = '#000000'
+    ctx.arc(cx, 0, Math.abs(r), 0, angle)
+  } else {
+    ctx.strokeStyle = inBottomLeftQuarter ? '#000000' : '#ff0000'
+    ctx.moveTo(LINE_START.x, LINE_START.y)
+    ctx.lineTo(mouse.x, mouse.y)
+  }
   ctx.stroke()
 
   const radius = 4 * pixel
