@@ -72,23 +72,31 @@ function applySceneTransform(v: View) {
   ctx.setTransform(v.scale * v.dpr, 0, 0, v.scale * v.dpr, v.tx * v.dpr, v.ty * v.dpr)
 }
 
-function inBottomLeftQuarter(p: Vec2): boolean {
-  return p.x >= 0 && p.x <= 0.5 && p.y >= 0.5 && p.y <= 1
+function inSquare(p: Vec2): boolean {
+  return p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1
 }
 
 function appendConnector(end: Vec2) {
   ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
-  if (inBottomLeftQuarter(end) && end.x < 0.5) {
-    const dx = end.x - LINE_START.x
-    const dy = end.y - LINE_START.y
-    const d2 = dx * dx + dy * dy
-    const r = d2 / (2 * (0.5 - end.x))
-    const cx = 0.5 - r
-    const angle = Math.atan2(end.y, end.x - cx)
-    ctx.arc(cx, 0, Math.abs(r), 0, angle)
-  } else {
-    ctx.lineTo(end.x, end.y)
+  if (!inSquare(end)) {
+    return
   }
+
+  const denom = 0.5 - end.x
+  if (denom === 0) {
+    ctx.lineTo(end.x, end.y)
+    return
+  }
+
+  const dx = end.x - LINE_START.x
+  const dy = end.y - LINE_START.y
+  const d2 = dx * dx + dy * dy
+  const r = d2 / (2 * denom)
+  const cx = 0.5 - r
+  const startAngle = Math.atan2(0, r)
+  const endAngle = Math.atan2(end.y, end.x - cx)
+  const delta = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle))
+  ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
 }
 
 function draw() {
@@ -114,12 +122,12 @@ function draw() {
   ctx.lineCap = 'round'
 
   ctx.strokeStyle = '#555555'
-  ctx.lineWidth = 0.15
+  ctx.lineWidth = 0.2
   ctx.beginPath()
   appendConnector(mouse)
   ctx.stroke()
 
-  ctx.strokeStyle = inBottomLeftQuarter(mouse) ? '#000000' : '#ff0000'
+  ctx.strokeStyle = '#000000'
   ctx.lineWidth = 3 * pixel
   ctx.beginPath()
   appendConnector(mouse)
