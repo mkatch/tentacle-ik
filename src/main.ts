@@ -20,8 +20,8 @@ type Mode = 'arc' | 'bezier'
 type SnapState = 'none' | 'snap' | 'retreat'
 type ArcParams = { r: number; length: number }
 
-const LINE_START: Vec2 = { x: 0.5, y: 0 }
-const PREFIX_START: Vec2 = { x: 0, y: -0.5 }
+const LINE_START: Vec2 = { x: 0, y: 0 }
+const PREFIX_START: Vec2 = { x: -0.5, y: -0.5 }
 const mouse: Vec2 = { ...LINE_START }
 const modeLabel = document.querySelector<HTMLDivElement>('#mode-label')!
 
@@ -33,8 +33,8 @@ const REFERENCE_LARGE_RADIUS = 20
 const SNAP_TARGETS: Record<string, ArcParams> = {
   KeyW: { r: Infinity, length: 0 },
   KeyS: { r: Infinity, length: 1 },
-  KeyA: { r: 0.5, length: Math.PI / 4 },
-  KeyD: { r: -0.5, length: Math.PI / 4 },
+  KeyA: { r: -0.5, length: Math.PI / 4 },
+  KeyD: { r: 0.5, length: Math.PI / 4 },
 }
 
 let currentArc: ArcParams = { r: Infinity, length: 0 }
@@ -46,7 +46,7 @@ let snapStartTime = 0
 let snapEndTime = 0
 
 const TOP_MARGIN = 0.5
-const SCENE_LEFT = 0
+const SCENE_LEFT = -0.5
 const SCENE_TOP = -TOP_MARGIN
 const SCENE_WIDTH = 1
 const SCENE_HEIGHT = 1 + TOP_MARGIN
@@ -98,12 +98,12 @@ function applySceneTransform(v: View) {
 }
 
 function clampToSquareAlongCenterRay(p: Vec2): Vec2 {
-  const dx = p.x - 0.5
+  const dx = p.x
   const dy = p.y - 0.5
   const tx = dx === 0 ? Infinity : 0.5 / Math.abs(dx)
   const ty = dy === 0 ? Infinity : 0.5 / Math.abs(dy)
   const t = Math.min(1, tx, ty)
-  return { x: 0.5 + t * dx, y: 0.5 + t * dy }
+  return { x: t * dx, y: 0.5 + t * dy }
 }
 
 function cubicBezierPoint(points: Vec2[], t: number): Vec2 {
@@ -118,7 +118,7 @@ function cubicBezierPoint(points: Vec2[], t: number): Vec2 {
 }
 
 function arcFromEndpoint(end: Vec2): ArcParams {
-  const denom = 0.5 - end.x
+  const denom = end.x
   if (denom === 0) {
     return {
       r: Infinity,
@@ -129,8 +129,8 @@ function arcFromEndpoint(end: Vec2): ArcParams {
   const dy = end.y - LINE_START.y
   const d2 = dx * dx + dy * dy
   const r = d2 / (2 * denom)
-  const cx = 0.5 - r
-  const startAngle = Math.atan2(0, r)
+  const cx = r
+  const startAngle = Math.atan2(0, -r)
   const endAngle = Math.atan2(end.y, end.x - cx)
   const delta = endAngle - startAngle
   return { r, length: Math.abs(r) * Math.abs(delta) }
@@ -165,13 +165,13 @@ function lerpArc(a: ArcParams, b: ArcParams, t: number): ArcParams {
 }
 
 function referenceLengthFromTip(tip: Vec2, arc: ArcParams): number {
-  const dx = tip.x - 0.5
+  const dx = tip.x
   const dy = tip.y - 0.5
   if (Math.abs(arc.r) >= REFERENCE_LARGE_RADIUS) {
     const projDy = Math.max(dy, 0.05)
     const dist = Math.hypot(dx, projDy)
     return arcFromEndpoint({
-      x: 0.5 + (0.5 * dx) / dist,
+      x: (0.5 * dx) / dist,
       y: 0.5 + (0.5 * projDy) / dist,
     }).length
   }
@@ -189,7 +189,7 @@ function referenceLengthFromTip(tip: Vec2, arc: ArcParams): number {
   for (let i = 0; i < 16; i++) {
     const mid = (low + high) / 2
     const p = endpointFromArc({ r: arc.r, length: Math.abs(arc.r) * mid })
-    const ex = p.x - 0.5
+    const ex = p.x
     const ey = p.y - 0.5
     if (ex * ex + ey * ey < 0.25) {
       low = mid
@@ -204,9 +204,9 @@ function endpointFromArc(arc: ArcParams): Vec2 {
   if (!Number.isFinite(arc.r)) {
     return { x: LINE_START.x, y: LINE_START.y + arc.length }
   }
-  const cx = 0.5 - arc.r
-  const delta = arc.r === 0 ? 0 : arc.length / arc.r
-  const endAngle = Math.atan2(0, arc.r) + delta
+  const cx = arc.r
+  const delta = arc.r === 0 ? 0 : -arc.length / arc.r
+  const endAngle = Math.atan2(0, -arc.r) + delta
   const rad = Math.abs(arc.r)
   return {
     x: cx + rad * Math.cos(endAngle),
@@ -220,9 +220,9 @@ function appendConnector(arc: ArcParams, recordBezier = true): Vec2 {
     ctx.lineTo(end.x, end.y)
     return end
   }
-  const cx = 0.5 - arc.r
-  const startAngle = Math.atan2(0, arc.r)
-  const delta = arc.length / arc.r
+  const cx = arc.r
+  const startAngle = Math.atan2(0, -arc.r)
+  const delta = -arc.length / arc.r
   const endAngle = startAngle + delta
   const rad = Math.abs(arc.r)
   if (mode === 'arc') {
@@ -273,19 +273,19 @@ function draw() {
   applySceneTransform(view)
 
   ctx.fillStyle = '#d3d3d3'
-  ctx.fillRect(0, 0, 1, 1)
+  ctx.fillRect(-0.5, 0, 1, 1)
 
   const pixel = 1 / view.scale
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)'
   ctx.lineWidth = 1 * pixel
   ctx.beginPath()
-  ctx.moveTo(0.5, 0)
-  ctx.lineTo(0.5, 1)
-  ctx.moveTo(0, 0.5)
-  ctx.lineTo(1, 0.5)
-  ctx.arc(0.5, 0.5, 0.5, 0, Math.PI)
-  ctx.arc(0, 0, 0.5, Math.PI / 2, 0, true)
-  ctx.arc(1, 0, 0.5, Math.PI, Math.PI / 2, true)
+  ctx.moveTo(0, 0)
+  ctx.lineTo(0, 1)
+  ctx.moveTo(-0.5, 0.5)
+  ctx.lineTo(0.5, 0.5)
+  ctx.arc(0, 0.5, 0.5, 0, Math.PI)
+  ctx.arc(-0.5, 0, 0.5, Math.PI / 2, 0, true)
+  ctx.arc(0.5, 0, 0.5, Math.PI, Math.PI / 2, true)
   ctx.stroke()
 
   ctx.lineCap = 'round'
@@ -294,7 +294,7 @@ function draw() {
   const referenceLength = referenceLengthFromTip(tip, currentArc)
 
   ctx.beginPath()
-  ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
+  ctx.arc(-0.5, 0, 0.5, -Math.PI / 2, 0)
   const end = appendConnector(currentArc)
   ctx.strokeStyle = '#555555'
   ctx.lineWidth = connectorWidth
@@ -308,7 +308,7 @@ function draw() {
   ctx.stroke()
 
   ctx.beginPath()
-  ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
+  ctx.arc(-0.5, 0, 0.5, -Math.PI / 2, 0)
   appendConnector(currentArc, false)
   ctx.strokeStyle = '#000000'
   ctx.lineWidth = 3 * pixel
