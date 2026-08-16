@@ -284,6 +284,8 @@ function draw() {
   ctx.moveTo(0, 0.5)
   ctx.lineTo(1, 0.5)
   ctx.arc(0.5, 0.5, 0.5, 0, Math.PI)
+  ctx.arc(0, 0, 0.5, Math.PI / 2, 0, true)
+  ctx.arc(1, 0, 0.5, Math.PI, Math.PI / 2, true)
   ctx.stroke()
 
   ctx.lineCap = 'round'
