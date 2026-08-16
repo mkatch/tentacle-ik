@@ -17,6 +17,8 @@ type View = {
 }
 
 type Mode = 'arc' | 'bezier'
+type SnapState = 'none' | 'snap' | 'retreat'
+type ArcParams = { r: number; length: number }
 
 const LINE_START: Vec2 = { x: 0.5, y: 0 }
 const PREFIX_START: Vec2 = { x: 0, y: -0.5 }
@@ -26,6 +28,21 @@ const modeLabel = document.querySelector<HTMLDivElement>('#mode-label')!
 let mode: Mode = 'bezier'
 const bezierControlPoints: Vec2[] = []
 const BEZIER_SAMPLE_INTERVAL = 1 / 100
+const SNAP_DURATION = 1000
+const SNAP_TARGETS: Record<string, ArcParams> = {
+  KeyW: { r: Infinity, length: 0 },
+  KeyS: { r: Infinity, length: 1 },
+  KeyA: { r: 0.5, length: Math.PI / 4 },
+  KeyD: { r: -0.5, length: Math.PI / 4 },
+}
+
+let currentArc: ArcParams = { r: Infinity, length: 0 }
+let sourceArc: ArcParams = { r: Infinity, length: 0 }
+let targetArc: ArcParams = { r: Infinity, length: 0 }
+let snapState: SnapState = 'none'
+let snapKey: string | null = null
+let snapStartTime = 0
+let snapEndTime = 0
 
 const TOP_MARGIN = 0.5
 const SCENE_LEFT = 0
@@ -99,8 +116,115 @@ function cubicBezierPoint(points: Vec2[], t: number): Vec2 {
   }
 }
 
-function draw() {
+function arcFromEndpoint(end: Vec2): ArcParams {
+  const denom = 0.5 - end.x
+  if (denom === 0) {
+    return {
+      r: Infinity,
+      length: Math.hypot(end.x - LINE_START.x, end.y - LINE_START.y),
+    }
+  }
+  const dx = end.x - LINE_START.x
+  const dy = end.y - LINE_START.y
+  const d2 = dx * dx + dy * dy
+  const r = d2 / (2 * denom)
+  const cx = 0.5 - r
+  const startAngle = Math.atan2(0, r)
+  const endAngle = Math.atan2(end.y, end.x - cx)
+  const delta = endAngle - startAngle
+  return { r, length: Math.abs(r) * Math.abs(delta) }
+}
+
+function mouseArc(): ArcParams {
+  return arcFromEndpoint(clampToSquareAlongCenterRay(mouse))
+}
+
+function lerp(a: number, b: number, t: number): number {
+  if (t <= 0) {
+    return a
+  }
+  if (t >= 1) {
+    return b
+  }
+  if (a === b) {
+    return a
+  }
+  return (1 - t) * a + t * b
+}
+
+function lerpRadius(a: number, b: number, t: number): number {
+  if (Math.sign(a) !== Math.sign(b) || !Number.isFinite(a) || !Number.isFinite(b)) {
+    return 1 / lerp(1 / a, 1 / b, t)
+  }
+  return lerp(a, b, t)
+}
+
+function lerpArc(a: ArcParams, b: ArcParams, t: number): ArcParams {
+  return { r: lerpRadius(a.r, b.r, t), length: lerp(a.length, b.length, t) }
+}
+
+function endpointFromArc(arc: ArcParams): Vec2 {
+  if (!Number.isFinite(arc.r)) {
+    return { x: LINE_START.x, y: LINE_START.y + arc.length }
+  }
+  const cx = 0.5 - arc.r
+  const delta = arc.r === 0 ? 0 : arc.length / arc.r
+  const endAngle = Math.atan2(0, arc.r) + delta
+  const rad = Math.abs(arc.r)
+  return {
+    x: cx + rad * Math.cos(endAngle),
+    y: rad * Math.sin(endAngle),
+  }
+}
+
+function appendConnector(arc: ArcParams): Vec2 {
+  const end = endpointFromArc(arc)
+  if (!Number.isFinite(arc.r) || arc.r === 0) {
+    ctx.lineTo(end.x, end.y)
+    return end
+  }
+  const cx = 0.5 - arc.r
+  const startAngle = Math.atan2(0, arc.r)
+  const delta = arc.length / arc.r
+  const endAngle = startAngle + delta
+  const rad = Math.abs(arc.r)
+  if (mode === 'arc') {
+    ctx.arc(cx, 0, rad, startAngle, endAngle, delta < 0)
+  } else {
+    const k = (4 / 3) * Math.tan(delta / 4)
+    const p1 = {
+      x: cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
+      y: rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
+    }
+    const p2 = {
+      x: cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
+      y: rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
+    }
+    bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...end })
+    ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, end.x, end.y)
+  }
+  return end
+}
+
+function resolveCurrentArc(time: number): ArcParams {
+  if (snapState === 'retreat' && time >= snapEndTime) {
+    snapState = 'none'
+    snapKey = null
+  }
+  if (snapState === 'none') {
+    return mouseArc()
+  }
+  if (snapState === 'retreat') {
+    targetArc = mouseArc()
+  }
+  const duration = snapEndTime - snapStartTime
+  const t = duration <= 0 ? 1 : Math.min(1, Math.max(0, (time - snapStartTime) / duration))
+  return lerpArc(sourceArc, targetArc, t)
+}
+
+function draw(time: number) {
   bezierControlPoints.length = 0
+  currentArc = resolveCurrentArc(time)
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = '#ffffff'
@@ -124,39 +248,7 @@ function draw() {
   ctx.lineCap = 'round'
   ctx.beginPath()
   ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
-  const end = clampToSquareAlongCenterRay(mouse)
-  let connectorLength = 0
-  const denom = 0.5 - end.x
-  if (denom === 0) {
-    ctx.lineTo(end.x, end.y)
-    connectorLength += Math.hypot(end.x - LINE_START.x, end.y - LINE_START.y)
-  } else {
-    const dx = end.x - LINE_START.x
-    const dy = end.y - LINE_START.y
-    const d2 = dx * dx + dy * dy
-    const r = d2 / (2 * denom)
-    const cx = 0.5 - r
-    const startAngle = Math.atan2(0, r)
-    const endAngle = Math.atan2(end.y, end.x - cx)
-    const delta = endAngle - startAngle
-    connectorLength += Math.abs(r) * Math.abs(delta)
-    if (mode === 'arc') {
-      ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
-    } else {
-      const rad = Math.abs(r)
-      const k = (4 / 3) * Math.tan(delta / 4)
-      const p1 = {
-        x: cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
-        y: rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
-      }
-      const p2 = {
-        x: cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
-        y: rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
-      }
-      bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...end })
-      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, end.x, end.y)
-    }
-  }
+  const end = appendConnector(currentArc)
   ctx.strokeStyle = '#555555'
   ctx.lineWidth = 0.2
   ctx.stroke()
@@ -194,18 +286,44 @@ function draw() {
     }
   }
 
-  modeLabel.textContent = `${mode}  ${connectorLength.toFixed(3)}`
+  modeLabel.textContent = `${mode}  ${currentArc.length.toFixed(3)}`
 
   requestAnimationFrame(draw)
 }
 
 window.addEventListener('pointermove', onPointerMove)
 window.addEventListener('keydown', (event) => {
-  if (event.key !== 'F7') {
+  if (event.key === 'F7') {
+    event.preventDefault()
+    mode = mode === 'arc' ? 'bezier' : 'arc'
+    return
+  }
+  const snapTarget = SNAP_TARGETS[event.code]
+  if (!snapTarget) {
     return
   }
   event.preventDefault()
-  mode = mode === 'arc' ? 'bezier' : 'arc'
+  if (event.repeat) {
+    return
+  }
+  sourceArc = { ...currentArc }
+  targetArc = { ...snapTarget }
+  snapState = 'snap'
+  snapKey = event.code
+  snapStartTime = performance.now()
+  snapEndTime = snapStartTime + SNAP_DURATION
+})
+window.addEventListener('keyup', (event) => {
+  if (snapState !== 'snap' || event.code !== snapKey) {
+    return
+  }
+  const now = performance.now()
+  const elapsed = now - snapStartTime
+  sourceArc = { ...currentArc }
+  snapState = 'retreat'
+  snapKey = null
+  snapStartTime = now
+  snapEndTime = now + elapsed
 })
 window.addEventListener('resize', resize)
 new ResizeObserver(resize).observe(canvas)
