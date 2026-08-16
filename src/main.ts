@@ -23,7 +23,7 @@ const PREFIX_START: Vec2 = { x: 0, y: -0.5 }
 const mouse: Vec2 = { ...LINE_START }
 const modeLabel = document.querySelector<HTMLDivElement>('#mode-label')!
 
-let mode: Mode = 'arc'
+let mode: Mode = 'bezier'
 const bezierControlPoints: Vec2[] = []
 const BEZIER_SAMPLE_INTERVAL = 1 / 100
 
