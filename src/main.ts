@@ -16,9 +16,14 @@ type View = {
   dpr: number
 }
 
+type Mode = 'arc' | 'bezier'
+
 const LINE_START: Vec2 = { x: 0.5, y: 0 }
 const PREFIX_START: Vec2 = { x: 0, y: -0.5 }
 const mouse: Vec2 = { ...LINE_START }
+const modeLabel = document.querySelector<HTMLDivElement>('#mode-label')!
+
+let mode: Mode = 'arc'
 
 const TOP_MARGIN = 0.5
 const SCENE_LEFT = 0
@@ -112,7 +117,20 @@ function draw() {
       const startAngle = Math.atan2(0, r)
       const endAngle = Math.atan2(mouse.y, mouse.x - cx)
       const delta = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle))
-      ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
+      if (mode === 'arc') {
+        ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
+      } else {
+        const rad = Math.abs(r)
+        const k = (4 / 3) * Math.tan(delta / 4)
+        ctx.bezierCurveTo(
+          cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
+          rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
+          cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
+          rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
+          mouse.x,
+          mouse.y,
+        )
+      }
     }
   }
   ctx.strokeStyle = '#555555'
@@ -135,6 +153,14 @@ function draw() {
 }
 
 window.addEventListener('pointermove', onPointerMove)
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'F7') {
+    return
+  }
+  event.preventDefault()
+  mode = mode === 'arc' ? 'bezier' : 'arc'
+  modeLabel.textContent = mode
+})
 window.addEventListener('resize', resize)
 new ResizeObserver(resize).observe(canvas)
 
