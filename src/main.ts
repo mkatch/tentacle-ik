@@ -29,6 +29,7 @@ let mode: Mode = 'bezier'
 const bezierControlPoints: Vec2[] = []
 const BEZIER_SAMPLE_INTERVAL = 1 / 100
 const SNAP_DURATION = 50
+const REFERENCE_LARGE_RADIUS = 20
 const SNAP_TARGETS: Record<string, ArcParams> = {
   KeyW: { r: Infinity, length: 0 },
   KeyS: { r: Infinity, length: 1 },
@@ -163,8 +164,40 @@ function lerpArc(a: ArcParams, b: ArcParams, t: number): ArcParams {
   return { r: lerpRadius(a.r, b.r, t), length: lerp(a.length, b.length, t) }
 }
 
-function referenceLengthFromTipX(x: number): number {
-  return lerp(1, Math.PI / 4, 2 * Math.abs(x - 0.5))
+function referenceLengthFromTip(tip: Vec2, arc: ArcParams): number {
+  const dx = tip.x - 0.5
+  const dy = tip.y - 0.5
+  if (Math.abs(arc.r) >= REFERENCE_LARGE_RADIUS) {
+    const projDy = Math.max(dy, 0.05)
+    const dist = Math.hypot(dx, projDy)
+    return arcFromEndpoint({
+      x: 0.5 + (0.5 * dx) / dist,
+      y: 0.5 + (0.5 * projDy) / dist,
+    }).length
+  }
+  if (arc.r === 0) {
+    return Math.PI / 4
+  }
+  const quarterLength = Math.abs(arc.r) * (Math.PI / 2)
+  if (endpointFromArc({ r: arc.r, length: quarterLength }).y < 0.5) {
+    return Math.PI / 4
+  }
+  const absDelta = Math.abs(arc.length / arc.r)
+  const inside = dx * dx + dy * dy < 0.25
+  let low = inside ? absDelta : 0
+  let high = inside ? Math.PI / 2 : absDelta
+  for (let i = 0; i < 16; i++) {
+    const mid = (low + high) / 2
+    const p = endpointFromArc({ r: arc.r, length: Math.abs(arc.r) * mid })
+    const ex = p.x - 0.5
+    const ey = p.y - 0.5
+    if (ex * ex + ey * ey < 0.25) {
+      low = mid
+    } else {
+      high = mid
+    }
+  }
+  return Math.abs(arc.r) * high
 }
 
 function endpointFromArc(arc: ArcParams): Vec2 {
@@ -250,12 +283,13 @@ function draw() {
   ctx.lineTo(0.5, 1)
   ctx.moveTo(0, 0.5)
   ctx.lineTo(1, 0.5)
+  ctx.arc(0.5, 0.5, 0.5, 0, Math.PI)
   ctx.stroke()
 
   ctx.lineCap = 'round'
   const connectorWidth = 0.2
   const tip = endpointFromArc(currentArc)
-  const referenceLength = referenceLengthFromTipX(tip.x)
+  const referenceLength = referenceLengthFromTip(tip, currentArc)
 
   ctx.beginPath()
   ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
@@ -308,7 +342,8 @@ function draw() {
     }
   }
 
-  modeLabel.textContent = `${mode}  ·  ${currentArc.length.toFixed(3)}  ·  ${referenceLength.toFixed(3)}`
+  const radiusLabel = Number.isFinite(currentArc.r) ? currentArc.r.toFixed(3) : '∞'
+  modeLabel.textContent = `${mode}  ·  ${currentArc.length.toFixed(3)}  ·  ${referenceLength.toFixed(3)}  ·  ${radiusLabel}`
 
   requestAnimationFrame(draw)
 }
