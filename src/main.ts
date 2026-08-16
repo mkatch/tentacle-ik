@@ -163,6 +163,10 @@ function lerpArc(a: ArcParams, b: ArcParams, t: number): ArcParams {
   return { r: lerpRadius(a.r, b.r, t), length: lerp(a.length, b.length, t) }
 }
 
+function referenceLengthFromTipX(x: number): number {
+  return lerp(1, Math.PI / 4, 2 * Math.abs(x - 0.5))
+}
+
 function endpointFromArc(arc: ArcParams): Vec2 {
   if (!Number.isFinite(arc.r)) {
     return { x: LINE_START.x, y: LINE_START.y + arc.length }
@@ -177,7 +181,7 @@ function endpointFromArc(arc: ArcParams): Vec2 {
   }
 }
 
-function appendConnector(arc: ArcParams): Vec2 {
+function appendConnector(arc: ArcParams, recordBezier = true): Vec2 {
   const end = endpointFromArc(arc)
   if (!Number.isFinite(arc.r) || arc.r === 0) {
     ctx.lineTo(end.x, end.y)
@@ -200,7 +204,9 @@ function appendConnector(arc: ArcParams): Vec2 {
       x: cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
       y: rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
     }
-    bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...end })
+    if (recordBezier) {
+      bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...end })
+    }
     ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, end.x, end.y)
   }
   return end
@@ -247,12 +253,27 @@ function draw() {
   ctx.stroke()
 
   ctx.lineCap = 'round'
+  const connectorWidth = 0.2
+  const tip = endpointFromArc(currentArc)
+  const referenceLength = referenceLengthFromTipX(tip.x)
+
   ctx.beginPath()
   ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
   const end = appendConnector(currentArc)
   ctx.strokeStyle = '#555555'
-  ctx.lineWidth = 0.2
+  ctx.lineWidth = connectorWidth
   ctx.stroke()
+
+  ctx.beginPath()
+  ctx.moveTo(LINE_START.x, LINE_START.y)
+  appendConnector({ r: currentArc.r, length: referenceLength }, false)
+  ctx.strokeStyle = '#bbbbbb'
+  ctx.lineWidth = 0.05
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
+  appendConnector(currentArc, false)
   ctx.strokeStyle = '#000000'
   ctx.lineWidth = 3 * pixel
   ctx.stroke()
@@ -287,7 +308,7 @@ function draw() {
     }
   }
 
-  modeLabel.textContent = `${mode}  ${currentArc.length.toFixed(3)}`
+  modeLabel.textContent = `${mode}  ·  ${currentArc.length.toFixed(3)}  ·  ${referenceLength.toFixed(3)}`
 
   requestAnimationFrame(draw)
 }
