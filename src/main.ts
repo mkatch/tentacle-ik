@@ -138,7 +138,7 @@ function draw() {
     const cx = 0.5 - r
     const startAngle = Math.atan2(0, r)
     const endAngle = Math.atan2(end.y, end.x - cx)
-    const delta = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle))
+    const delta = endAngle - startAngle
     connectorLength += Math.abs(r) * Math.abs(delta)
     if (mode === 'arc') {
       ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
