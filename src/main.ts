@@ -28,7 +28,7 @@ const modeLabel = document.querySelector<HTMLDivElement>('#mode-label')!
 let mode: Mode = 'bezier'
 const bezierControlPoints: Vec2[] = []
 const BEZIER_SAMPLE_INTERVAL = 1 / 100
-const SNAP_DURATION = 1000
+const SNAP_DURATION = 50
 const SNAP_TARGETS: Record<string, ArcParams> = {
   KeyW: { r: Infinity, length: 0 },
   KeyS: { r: Infinity, length: 1 },
@@ -206,7 +206,8 @@ function appendConnector(arc: ArcParams): Vec2 {
   return end
 }
 
-function resolveCurrentArc(time: number): ArcParams {
+function resolveCurrentArc(): ArcParams {
+  const time = performance.now()
   if (snapState === 'retreat' && time >= snapEndTime) {
     snapState = 'none'
     snapKey = null
@@ -222,9 +223,9 @@ function resolveCurrentArc(time: number): ArcParams {
   return lerpArc(sourceArc, targetArc, t)
 }
 
-function draw(time: number) {
+function draw() {
   bezierControlPoints.length = 0
-  currentArc = resolveCurrentArc(time)
+  currentArc = resolveCurrentArc()
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = '#ffffff'
@@ -318,7 +319,7 @@ window.addEventListener('keyup', (event) => {
     return
   }
   const now = performance.now()
-  const elapsed = now - snapStartTime
+  const elapsed = Math.min(SNAP_DURATION, now - snapStartTime)
   sourceArc = { ...currentArc }
   snapState = 'retreat'
   snapKey = null
