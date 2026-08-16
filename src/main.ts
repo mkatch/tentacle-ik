@@ -79,8 +79,13 @@ function applySceneTransform(v: View) {
   ctx.setTransform(v.scale * v.dpr, 0, 0, v.scale * v.dpr, v.tx * v.dpr, v.ty * v.dpr)
 }
 
-function inSquare(p: Vec2): boolean {
-  return p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1
+function clampToSquareAlongCenterRay(p: Vec2): Vec2 {
+  const dx = p.x - 0.5
+  const dy = p.y - 0.5
+  const tx = dx === 0 ? Infinity : 0.5 / Math.abs(dx)
+  const ty = dy === 0 ? Infinity : 0.5 / Math.abs(dy)
+  const t = Math.min(1, tx, ty)
+  return { x: 0.5 + t * dx, y: 0.5 + t * dy }
 }
 
 function cubicBezierPoint(points: Vec2[], t: number): Vec2 {
@@ -119,38 +124,37 @@ function draw() {
   ctx.lineCap = 'round'
   ctx.beginPath()
   ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
+  const end = clampToSquareAlongCenterRay(mouse)
   let connectorLength = 0
-  if (inSquare(mouse)) {
-    const denom = 0.5 - mouse.x
-    if (denom === 0) {
-      ctx.lineTo(mouse.x, mouse.y)
-      connectorLength += Math.hypot(mouse.x - LINE_START.x, mouse.y - LINE_START.y)
+  const denom = 0.5 - end.x
+  if (denom === 0) {
+    ctx.lineTo(end.x, end.y)
+    connectorLength += Math.hypot(end.x - LINE_START.x, end.y - LINE_START.y)
+  } else {
+    const dx = end.x - LINE_START.x
+    const dy = end.y - LINE_START.y
+    const d2 = dx * dx + dy * dy
+    const r = d2 / (2 * denom)
+    const cx = 0.5 - r
+    const startAngle = Math.atan2(0, r)
+    const endAngle = Math.atan2(end.y, end.x - cx)
+    const delta = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle))
+    connectorLength += Math.abs(r) * Math.abs(delta)
+    if (mode === 'arc') {
+      ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
     } else {
-      const dx = mouse.x - LINE_START.x
-      const dy = mouse.y - LINE_START.y
-      const d2 = dx * dx + dy * dy
-      const r = d2 / (2 * denom)
-      const cx = 0.5 - r
-      const startAngle = Math.atan2(0, r)
-      const endAngle = Math.atan2(mouse.y, mouse.x - cx)
-      const delta = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle))
-      connectorLength += Math.abs(r) * Math.abs(delta)
-      if (mode === 'arc') {
-        ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
-      } else {
-        const rad = Math.abs(r)
-        const k = (4 / 3) * Math.tan(delta / 4)
-        const p1 = {
-          x: cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
-          y: rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
-        }
-        const p2 = {
-          x: cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
-          y: rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
-        }
-        bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...mouse })
-        ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, mouse.x, mouse.y)
+      const rad = Math.abs(r)
+      const k = (4 / 3) * Math.tan(delta / 4)
+      const p1 = {
+        x: cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
+        y: rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
       }
+      const p2 = {
+        x: cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
+        y: rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
+      }
+      bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...end })
+      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, end.x, end.y)
     }
   }
   ctx.strokeStyle = '#555555'
@@ -166,7 +170,7 @@ function draw() {
   ctx.arc(PREFIX_START.x, PREFIX_START.y, radius, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
-  ctx.arc(mouse.x, mouse.y, radius, 0, Math.PI * 2)
+  ctx.arc(end.x, end.y, radius, 0, Math.PI * 2)
   ctx.fill()
 
   if (bezierControlPoints.length > 0) {
