@@ -24,6 +24,8 @@ const mouse: Vec2 = { ...LINE_START }
 const modeLabel = document.querySelector<HTMLDivElement>('#mode-label')!
 
 let mode: Mode = 'arc'
+const bezierControlPoints: Vec2[] = []
+const BEZIER_SAMPLE_INTERVAL = 1 / 100
 
 const TOP_MARGIN = 0.5
 const SCENE_LEFT = 0
@@ -81,7 +83,20 @@ function inSquare(p: Vec2): boolean {
   return p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1
 }
 
+function cubicBezierPoint(points: Vec2[], t: number): Vec2 {
+  const [p0, p1, p2, p3] = points
+  const u = 1 - t
+  const u2 = u * u
+  const t2 = t * t
+  return {
+    x: u2 * u * p0.x + 3 * u2 * t * p1.x + 3 * u * t2 * p2.x + t2 * t * p3.x,
+    y: u2 * u * p0.y + 3 * u2 * t * p1.y + 3 * u * t2 * p2.y + t2 * t * p3.y,
+  }
+}
+
 function draw() {
+  bezierControlPoints.length = 0
+
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -122,14 +137,16 @@ function draw() {
       } else {
         const rad = Math.abs(r)
         const k = (4 / 3) * Math.tan(delta / 4)
-        ctx.bezierCurveTo(
-          cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
-          rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
-          cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
-          rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
-          mouse.x,
-          mouse.y,
-        )
+        const p1 = {
+          x: cx + rad * (Math.cos(startAngle) - k * Math.sin(startAngle)),
+          y: rad * (Math.sin(startAngle) + k * Math.cos(startAngle)),
+        }
+        const p2 = {
+          x: cx + rad * (Math.cos(endAngle) + k * Math.sin(endAngle)),
+          y: rad * (Math.sin(endAngle) - k * Math.cos(endAngle)),
+        }
+        bezierControlPoints.push({ ...LINE_START }, p1, p2, { ...mouse })
+        ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, mouse.x, mouse.y)
       }
     }
   }
@@ -148,6 +165,27 @@ function draw() {
   ctx.beginPath()
   ctx.arc(mouse.x, mouse.y, radius, 0, Math.PI * 2)
   ctx.fill()
+
+  if (bezierControlPoints.length > 0) {
+    const sampleRadius = pixel
+    const sampleSteps = Math.round(1 / BEZIER_SAMPLE_INTERVAL)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
+    ctx.beginPath()
+    for (let i = 0; i <= sampleSteps; i++) {
+      const p = cubicBezierPoint(bezierControlPoints, i / sampleSteps)
+      ctx.moveTo(p.x + sampleRadius, p.y)
+      ctx.arc(p.x, p.y, sampleRadius, 0, Math.PI * 2)
+    }
+    ctx.fill()
+
+    ctx.fillStyle = '#ff0000'
+    for (let i = 0; i < bezierControlPoints.length - 1; i++) {
+      const p = bezierControlPoints[i]
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
 
   requestAnimationFrame(draw)
 }
