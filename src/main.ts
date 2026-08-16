@@ -119,10 +119,12 @@ function draw() {
   ctx.lineCap = 'round'
   ctx.beginPath()
   ctx.arc(0, 0, 0.5, -Math.PI / 2, 0)
+  let connectorLength = 0
   if (inSquare(mouse)) {
     const denom = 0.5 - mouse.x
     if (denom === 0) {
       ctx.lineTo(mouse.x, mouse.y)
+      connectorLength += Math.hypot(mouse.x - LINE_START.x, mouse.y - LINE_START.y)
     } else {
       const dx = mouse.x - LINE_START.x
       const dy = mouse.y - LINE_START.y
@@ -132,6 +134,7 @@ function draw() {
       const startAngle = Math.atan2(0, r)
       const endAngle = Math.atan2(mouse.y, mouse.x - cx)
       const delta = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle))
+      connectorLength += Math.abs(r) * Math.abs(delta)
       if (mode === 'arc') {
         ctx.arc(cx, 0, Math.abs(r), startAngle, endAngle, delta < 0)
       } else {
@@ -187,6 +190,8 @@ function draw() {
     }
   }
 
+  modeLabel.textContent = `${mode}  ${connectorLength.toFixed(3)}`
+
   requestAnimationFrame(draw)
 }
 
@@ -197,7 +202,6 @@ window.addEventListener('keydown', (event) => {
   }
   event.preventDefault()
   mode = mode === 'arc' ? 'bezier' : 'arc'
-  modeLabel.textContent = mode
 })
 window.addEventListener('resize', resize)
 new ResizeObserver(resize).observe(canvas)
